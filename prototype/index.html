@@ -1,0 +1,688 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OpenCode 事件流观测 - 概览</title>
+  <style>
+    /* ─────────────────────────────────────────────────────────────────────────
+     * OpenCode Design System Tokens
+     * Terminal-native dark theme: warm near-black canvas, Berkeley Mono as
+     * the sole typeface, flat depth (no shadows), Apple HIG semantic colors.
+     * ─────────────────────────────────────────────────────────────────── */
+    :root {
+      /* ─── Surface (dark theme) ──────────────────────────────────────── */
+      --bg: #201d1d;
+      --surface: #302c2c;
+      --surface-warm: var(--surface);
+      
+      /* ─── Foreground (on dark) ──────────────────────────────────────── */
+      --fg: #fdfcfc;
+      --fg-2: #c8c6c4;
+      --muted: #9a9898;
+      --meta: #6e6e73;
+      
+      /* ─── Border (warm transparent) ────────────────────────────────── */
+      --border: #464343;
+      --border-soft: #302c2c;
+      
+      /* ─── Accent ────────────────────────────────────────────────────── */
+      --accent: #007aff;
+      --accent-on: #ffffff;
+      --accent-hover: #0056b3;
+      --accent-active: #004085;
+      
+      /* ─── Semantic (Apple HIG palette) ──────────────────────────────── */
+      --success: #30d158;
+      --warn: #ff9f0a;
+      --danger: #ff3b30;
+      
+      /* ─── Typography ────────────────────────────────────────────────── */
+      --font-display: "Berkeley Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --font-body: "Berkeley Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --font-mono: "Berkeley Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      
+      /* Type scale */
+      --text-xs: 12px;
+      --text-sm: 14px;
+      --text-base: 16px;
+      --text-lg: 18px;
+      --text-xl: 22px;
+      --text-2xl: 28px;
+      --text-3xl: 38px;
+      --text-4xl: 48px;
+      
+      --leading-body: 1.5;
+      --leading-tight: 1.0;
+      --tracking-display: 0em;
+      
+      /* ─── Spacing ───────────────────────────────────────────────────── */
+      --space-1: 4px;
+      --space-2: 8px;
+      --space-3: 12px;
+      --space-4: 16px;
+      --space-5: 20px;
+      --space-6: 24px;
+      --space-8: 32px;
+      --space-12: 48px;
+      
+      --section-y-desktop: 80px;
+      --section-y-tablet: 64px;
+      --section-y-phone: 48px;
+      
+      /* ─── Radius ────────────────────────────────────────────────────── */
+      --radius-sm: 4px;
+      --radius-md: 6px;
+      --radius-lg: 8px;
+      --radius-pill: 9999px;
+      
+      /* ─── Elevation (FLAT) ──────────────────────────────────────────── */
+      --elev-flat: none;
+      --elev-ring: 0 0 0 1px var(--border);
+      --elev-raised: 0 0 0 2px var(--border);
+      
+      /* ─── Focus ring ────────────────────────────────────────────────── */
+      --focus-ring: 0 0 0 2px var(--accent);
+      
+      /* ─── Motion ────────────────────────────────────────────────────── */
+      --motion-fast: 100ms;
+      --motion-base: 150ms;
+      --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+      
+      /* ─── Layout ────────────────────────────────────────────────────── */
+      --container-max: 1200px;
+      --container-gutter-desktop: 24px;
+      --container-gutter-tablet: 20px;
+      --container-gutter-phone: 16px;
+    }
+
+    /* ─── Base Reset ───────────────────────────────────────────────────── */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      font-size: 16px;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    body {
+      font-family: var(--font-body);
+      font-size: var(--text-base);
+      font-weight: 400;
+      line-height: var(--leading-body);
+      color: var(--fg);
+      background-color: var(--bg);
+      min-height: 100vh;
+    }
+
+    /* ─── Typography ───────────────────────────────────────────────────── */
+    h1, h2, h3, h4, h5, h6 {
+      font-family: var(--font-display);
+      font-weight: 700;
+      line-height: 1.5;
+      color: var(--fg);
+    }
+
+    h1 { font-size: var(--text-3xl); }
+    h2 { font-size: var(--text-2xl); }
+    h3 { font-size: var(--text-xl); }
+    h4 { font-size: var(--text-lg); }
+
+    a {
+      color: var(--accent);
+      text-decoration: none;
+      transition: color var(--motion-fast) var(--ease-standard);
+    }
+
+    a:hover {
+      color: var(--accent-hover);
+    }
+
+    /* ─── Navigation ───────────────────────────────────────────────────── */
+    .nav {
+      background-color: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: var(--space-4) 0;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .nav .container {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .nav-brand {
+      font-family: var(--font-display);
+      font-size: var(--text-lg);
+      font-weight: 700;
+      color: var(--fg);
+      text-decoration: none;
+    }
+
+    .nav-links {
+      display: flex;
+      gap: var(--space-6);
+      list-style: none;
+    }
+
+    .nav-links a {
+      color: var(--muted);
+      font-weight: 500;
+      text-decoration: none;
+      transition: color var(--motion-fast) var(--ease-standard);
+    }
+
+    .nav-links a:hover,
+    .nav-links a.active {
+      color: var(--fg);
+    }
+
+    /* ─── Main Content ─────────────────────────────────────────────────── */
+    .main {
+      padding: var(--section-y-desktop) 0;
+    }
+
+    .container {
+      max-width: var(--container-max);
+      margin: 0 auto;
+      padding: 0 var(--container-gutter-desktop);
+    }
+
+    @media (max-width: 768px) {
+      .container {
+        padding: 0 var(--container-gutter-phone);
+      }
+    }
+
+    /* ─── Hero Section ─────────────────────────────────────────────────── */
+    .hero {
+      text-align: center;
+      padding: var(--section-y-desktop) 0;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: var(--section-y-desktop);
+    }
+
+    .hero-title {
+      font-size: var(--text-4xl);
+      margin-bottom: var(--space-4);
+      letter-spacing: -0.02em;
+    }
+
+    .hero-subtitle {
+      font-size: var(--text-xl);
+      color: var(--muted);
+      max-width: 600px;
+      margin: 0 auto var(--space-8);
+      line-height: 1.6;
+    }
+
+    .hero-actions {
+      display: flex;
+      gap: var(--space-4);
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    /* ─── Buttons ──────────────────────────────────────────────────────── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+      padding: var(--space-3) var(--space-6);
+      border-radius: var(--radius-sm);
+      font-family: var(--font-body);
+      font-size: var(--text-base);
+      font-weight: 500;
+      text-decoration: none;
+      cursor: pointer;
+      transition: all var(--motion-fast) var(--ease-standard);
+      border: 1px solid transparent;
+    }
+
+    .btn-primary {
+      background-color: var(--accent);
+      color: var(--accent-on);
+      border-color: var(--accent);
+    }
+
+    .btn-primary:hover {
+      background-color: var(--accent-hover);
+      border-color: var(--accent-hover);
+      color: var(--accent-on);
+    }
+
+    .btn-secondary {
+      background-color: transparent;
+      color: var(--fg);
+      border-color: var(--border);
+    }
+
+    .btn-secondary:hover {
+      background-color: var(--surface);
+      border-color: var(--fg-2);
+    }
+
+    /* ─── Feature Cards ────────────────────────────────────────────────── */
+    .features {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: var(--space-6);
+      margin-bottom: var(--section-y-desktop);
+    }
+
+    .feature-card {
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: var(--space-6);
+      transition: border-color var(--motion-fast) var(--ease-standard);
+    }
+
+    .feature-card:hover {
+      border-color: var(--accent);
+    }
+
+    .feature-icon {
+      font-size: var(--text-2xl);
+      margin-bottom: var(--space-4);
+      color: var(--accent);
+    }
+
+    .feature-title {
+      font-size: var(--text-lg);
+      margin-bottom: var(--space-3);
+    }
+
+    .feature-desc {
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    /* ─── Page Cards ───────────────────────────────────────────────────── */
+    .page-cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+      gap: var(--space-6);
+      margin-bottom: var(--section-y-desktop);
+    }
+
+    .page-card {
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      transition: border-color var(--motion-fast) var(--ease-standard);
+    }
+
+    .page-card:hover {
+      border-color: var(--accent);
+    }
+
+    .page-card-preview {
+      background-color: var(--bg);
+      height: 200px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-bottom: 1px solid var(--border);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .page-card-preview-content {
+      transform: scale(0.8);
+      transform-origin: center;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .preview-nav {
+      height: 24px;
+      background-color: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .preview-content {
+      flex: 1;
+      padding: 8px;
+      display: flex;
+      gap: 8px;
+    }
+
+    .preview-sidebar {
+      width: 60px;
+      background-color: var(--surface);
+      border-radius: 4px;
+    }
+
+    .preview-main {
+      flex: 1;
+      background-color: var(--surface);
+      border-radius: 4px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 8px;
+    }
+
+    .preview-row {
+      height: 8px;
+      background-color: var(--border);
+      border-radius: 2px;
+    }
+
+    .preview-row.short {
+      width: 60%;
+    }
+
+    .preview-row.medium {
+      width: 80%;
+    }
+
+    .page-card-info {
+      padding: var(--space-5);
+    }
+
+    .page-card-title {
+      font-size: var(--text-lg);
+      margin-bottom: var(--space-2);
+    }
+
+    .page-card-desc {
+      color: var(--muted);
+      font-size: var(--text-sm);
+      margin-bottom: var(--space-4);
+      line-height: 1.5;
+    }
+
+    .page-card-meta {
+      display: flex;
+      gap: var(--space-4);
+      color: var(--meta);
+      font-size: var(--text-xs);
+    }
+
+    .page-card-meta-item {
+      display: flex;
+      align-items: center;
+      gap: var(--space-1);
+    }
+
+    /* ─── Keyboard Hints ──────────────────────────────────── */
+    .kbd { font-size: 10px; padding: 1px 4px; border: 1px solid var(--border); border-radius: 2px; color: var(--meta); font-family: var(--font-mono); background: var(--bg); margin-left: var(--space-2); }
+
+    /* ─── Stats Section ────────────────────────────────────────────────── */
+    .stats-section {
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: var(--space-8);
+      margin-bottom: var(--section-y-desktop);
+    }
+
+    .stats-title {
+      text-align: center;
+      margin-bottom: var(--space-8);
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: var(--space-6);
+    }
+
+    .stat-item {
+      text-align: center;
+    }
+
+    .stat-value {
+      font-size: var(--text-3xl);
+      font-weight: 700;
+      color: var(--accent);
+      margin-bottom: var(--space-2);
+    }
+
+    .stat-label {
+      color: var(--muted);
+      font-size: var(--text-sm);
+    }
+
+    /* ─── Footer ───────────────────────────────────────────────────────── */
+    .footer {
+      border-top: 1px solid var(--border);
+      padding: var(--space-8) 0;
+      margin-top: var(--section-y-desktop);
+    }
+
+    .footer .container {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: var(--meta);
+      font-size: var(--text-sm);
+    }
+
+    .footer-links {
+      display: flex;
+      gap: var(--space-6);
+      list-style: none;
+    }
+
+    .footer-links a {
+      color: var(--meta);
+      text-decoration: none;
+    }
+
+    .footer-links a:hover {
+      color: var(--fg);
+    }
+
+    /* ─── Responsive ───────────────────────────────────────────────────── */
+    @media (max-width: 768px) {
+      .hero-title {
+        font-size: var(--text-2xl);
+      }
+
+      .hero-subtitle {
+        font-size: var(--text-lg);
+      }
+
+      .page-cards {
+        grid-template-columns: 1fr;
+      }
+
+      .nav-links {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Navigation -->
+  <nav class="nav">
+    <div class="container">
+      <a href="index.html" class="nav-brand">OpenCode Observability</a>
+      <ul class="nav-links">
+        <li><a href="runs-list.html">Runs</a></li>
+        <li><a href="#">Sessions</a></li>
+        <li><a href="#">Settings</a></li>
+      </ul>
+    </div>
+  </nav>
+
+  <!-- Main Content -->
+  <main class="main">
+    <div class="container">
+      <!-- Hero Section -->
+      <section class="hero">
+        <h1 class="hero-title">OpenCode 事件流观测</h1>
+        <p class="hero-subtitle">
+          复盘 AI agent 执行过程，调试任务失败，审查实现序列。
+          本地优先，隐私安全，开发者友好。
+        </p>
+        <div class="hero-actions">
+          <a href="runs-list.html" class="btn btn-primary">查看 Runs</a>
+          <a href="#" class="btn btn-secondary">阅读文档</a>
+        </div>
+      </section>
+
+      <!-- Features -->
+      <section class="features">
+        <div class="feature-card">
+          <div class="feature-icon">⏱</div>
+          <h3 class="feature-title">事件流回放</h3>
+          <p class="feature-desc">
+            按时间顺序回放 agent 执行过程，查看每一步的输入输出、工具调用、权限决策。
+          </p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">🌳</div>
+          <h3 class="feature-title">Session 树</h3>
+          <p class="feature-desc">
+            可视化主 session 与子 agent 的委派关系，理解任务分解和并行执行。
+          </p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">🔍</div>
+          <h3 class="feature-title">事件详情</h3>
+          <p class="feature-desc">
+            查看每个事件的完整上下文：actor、subject、payload、数据质量标记（raw/enriched/inferred）。
+          </p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">📁</div>
+          <h3 class="feature-title">文件追踪</h3>
+          <p class="feature-desc">
+            追踪哪些文件被创建、修改、删除，查看每次变更的上下文和关联工具。
+          </p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">✅</div>
+          <h3 class="feature-title">Todo 管理</h3>
+          <p class="feature-desc">
+            跟踪任务计划的变化，查看 todo 的状态流转：pending → in_progress → completed。
+          </p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">🔒</div>
+          <h3 class="feature-title">权限审计</h3>
+          <p class="feature-desc">
+            记录所有权限请求和决策，分析哪些操作需要人工审批，优化自动化流程。
+          </p>
+        </div>
+      </section>
+
+      <!-- Page Cards -->
+      <section class="page-cards">
+        <a href="runs-list.html" class="page-card">
+          <div class="page-card-preview">
+            <div class="page-card-preview-content">
+              <div class="preview-nav"></div>
+              <div class="preview-content">
+                <div class="preview-main">
+                  <div class="preview-row short"></div>
+                  <div class="preview-row medium"></div>
+                  <div class="preview-row"></div>
+                  <div class="preview-row short"></div>
+                  <div class="preview-row medium"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="page-card-info">
+            <h3 class="page-card-title">Runs 列表</h3>
+            <p class="page-card-desc">
+              查看所有任务执行记录，按项目、状态、时间筛选。点击进入详情页复盘。
+            </p>
+            <div class="page-card-meta">
+              <span class="page-card-meta-item">● 筛选功能</span>
+              <span class="page-card-meta-item">● 表头排序</span>
+              <span class="page-card-meta-item">● 状态徽章</span>
+            </div>
+          </div>
+        </a>
+
+        <a href="run-detail.html" class="page-card">
+          <div class="page-card-preview">
+            <div class="page-card-preview-content">
+              <div class="preview-nav"></div>
+              <div class="preview-content">
+                <div class="preview-sidebar"></div>
+                <div class="preview-main">
+                  <div class="preview-row short"></div>
+                  <div class="preview-row medium"></div>
+                  <div class="preview-row"></div>
+                  <div class="preview-row short"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="page-card-info">
+            <h3 class="page-card-title">Run 详情</h3>
+            <p class="page-card-desc">
+              深入单次任务：Session 树、时间线、事件详情、文件变更、权限记录、消息上下文。
+            </p>
+            <div class="page-card-meta">
+              <span class="page-card-meta-item">● 三栏布局</span>
+              <span class="page-card-meta-item">● 时间线回放</span>
+              <span class="page-card-meta-item">● 键盘快捷键</span>
+            </div>
+          </div>
+        </a>
+      </section>
+
+      <!-- Stats -->
+      <section class="stats-section">
+        <h2 class="stats-title">系统概览</h2>
+        <div class="stats-grid">
+          <div class="stat-item">
+            <div class="stat-value">247</div>
+            <div class="stat-label">总 Runs</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-value">68</div>
+            <div class="stat-label">Sessions</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-value">2,156</div>
+            <div class="stat-label">Tool 调用</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-value">143</div>
+            <div class="stat-label">文件变更</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-value">37</div>
+            <div class="stat-label">权限请求</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-value">96.4%</div>
+            <div class="stat-label">成功率</div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="container">
+      <div>OpenCode Event Observability Plugin</div>
+      <ul class="footer-links">
+        <li><a href="#">文档</a></li>
+        <li><a href="#">GitHub</a></li>
+        <li><a href="#">设置</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>

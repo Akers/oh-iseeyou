@@ -1,0 +1,1098 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Run 详情 - OpenCode 事件流观测</title>
+  <style>
+    :root {
+      --bg: #201d1d;
+      --surface: #302c2c;
+      --fg: #fdfcfc;
+      --fg-2: #c8c6c4;
+      --muted: #9a9898;
+      --meta: #6e6e73;
+      --border: #464343;
+      --border-soft: #302c2c;
+      --accent: #007aff;
+      --accent-on: #ffffff;
+      --accent-hover: #0056b3;
+      --success: #30d158;
+      --warn: #ff9f0a;
+      --danger: #ff3b30;
+      --font-display: "Berkeley Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --font-body: "Berkeley Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --font-mono: "Berkeley Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --text-xs: 12px; --text-sm: 14px; --text-base: 16px; --text-lg: 18px;
+      --text-xl: 22px; --text-2xl: 28px; --text-3xl: 38px; --text-4xl: 48px;
+      --leading-body: 1.5;
+      --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+      --space-5: 20px; --space-6: 24px; --space-8: 32px; --space-12: 48px;
+      --section-y-desktop: 80px;
+      --radius-sm: 4px; --radius-md: 6px; --radius-lg: 8px; --radius-pill: 9999px;
+      --elev-flat: none;
+      --elev-ring: 0 0 0 1px var(--border);
+      --focus-ring: 0 0 0 2px var(--accent);
+      --motion-fast: 100ms; --motion-base: 150ms;
+      --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+      --container-max: 1400px;
+      --container-gutter-desktop: 24px;
+      --panel-session-tree: 280px;
+      --panel-event-detail: 360px;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; -webkit-font-smoothing: antialiased; }
+    body {
+      font-family: var(--font-body); font-size: var(--text-base); font-weight: 400;
+      line-height: var(--leading-body); color: var(--fg); background-color: var(--bg);
+      height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+    }
+    h1, h2, h3, h4, h5, h6 { font-family: var(--font-display); font-weight: 700; line-height: 1.5; color: var(--fg); }
+    h1 { font-size: var(--text-3xl); } h2 { font-size: var(--text-2xl); }
+    h3 { font-size: var(--text-xl); } h4 { font-size: var(--text-lg); }
+    a { color: var(--accent); text-decoration: none; transition: color var(--motion-fast) var(--ease-standard); }
+    a:hover { color: var(--accent-hover); }
+
+    /* ─── Navigation ─────────────────────────────────────── */
+    .nav { background-color: var(--surface); border-bottom: 1px solid var(--border); padding: var(--space-4) 0; position: sticky; top: 0; z-index: 100; flex-shrink: 0; }
+    .nav .container { max-width: var(--container-max); margin: 0 auto; padding: 0 var(--container-gutter-desktop); display: flex; align-items: center; justify-content: space-between; }
+    .nav-brand { font-family: var(--font-display); font-size: var(--text-lg); font-weight: 700; color: var(--fg); text-decoration: none; }
+    .nav-links { display: flex; gap: var(--space-6); list-style: none; }
+    .nav-links a { color: var(--muted); font-weight: 500; text-decoration: none; transition: color var(--motion-fast) var(--ease-standard); }
+    .nav-links a:hover, .nav-links a.active { color: var(--fg); }
+    .nav-back { display: flex; align-items: center; gap: var(--space-2); color: var(--muted); font-size: var(--text-sm); }
+    .nav-back:hover { color: var(--fg); }
+
+    /* ─── Main ───────────────────────────────────────────── */
+    .main { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+
+    /* ─── Run Header (已移至左侧栏 .run-info-compact) ──── */
+
+    /* ─── Badges ─────────────────────────────────────────── */
+    .badge { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3); border-radius: var(--radius-sm); font-size: var(--text-xs); font-weight: 500; text-transform: uppercase; letter-spacing: 0.05em; }
+    .badge-success { background-color: rgba(48,209,88,0.15); color: var(--success); }
+    .badge-danger { background-color: rgba(255,59,48,0.15); color: var(--danger); }
+    .badge-warn { background-color: rgba(255,159,10,0.15); color: var(--warn); }
+    .badge-info { background-color: rgba(0,122,255,0.15); color: var(--accent); }
+    .badge-dot { width: 6px; height: 6px; border-radius: 50%; background-color: currentColor; }
+
+    /* ─── Content Layout ─────────────────────────────────── */
+    .content-layout { flex: 1; display: flex; min-height: 0; overflow: hidden; }
+    .content-layout > .session-tree-panel { width: 280px; flex-shrink: 0; }
+    .content-layout > .timeline-panel { flex: 1; min-width: 0; position: relative; }
+    .content-layout > .event-detail-panel { width: 360px; flex-shrink: 0; }
+    .content-layout > .event-detail-panel.hidden { display: none; }
+    @media (max-width: 1200px) { .content-layout > .event-detail-panel { display: none !important; } }
+    @media (max-width: 900px) { .content-layout > .session-tree-panel { display: none; } }
+
+    /* ─── Panel ──────────────────────────────────────────── */
+    .panel { background-color: var(--bg); display: flex; flex-direction: column; overflow: hidden; border-right: 1px solid var(--border); min-height: 0; }
+    .panel:last-child { border-right: none; }
+    .panel-header { background-color: var(--surface); border-bottom: 1px solid var(--border); padding: var(--space-3) var(--space-5); display: flex; align-items: center; justify-content: space-between; min-height: 44px; flex-shrink: 0; }
+    .panel-title { font-size: var(--text-xs); font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+    .panel-content { flex: 1; overflow-y: auto; padding: var(--space-3); min-height: 0; }
+
+    /* ─── Session Tree ───────────────────────────────────── */
+    .session-tree { list-style: none; }
+    .session-tree-item { border: 1px solid transparent; border-radius: var(--radius-sm); margin-bottom: var(--space-2); transition: all var(--motion-fast) var(--ease-standard); }
+    .session-tree-item:hover { background-color: var(--surface); border-color: var(--border); }
+    .session-tree-item.active { background-color: rgba(0,122,255,0.1); border-color: var(--accent); }
+    .session-tree-header { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); cursor: pointer; }
+    .session-tree-icon { color: var(--muted); font-size: var(--text-sm); width: 14px; text-align: center; }
+    .session-tree-info { flex: 1; min-width: 0; }
+    .session-tree-name { font-weight: 500; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .session-tree-meta { font-size: var(--text-xs); color: var(--muted); display: flex; gap: var(--space-3); margin-top: var(--space-1); }
+    .session-tree-children { list-style: none; padding-left: var(--space-6); border-left: 1px solid var(--border); margin-left: var(--space-5); margin-bottom: var(--space-2); }
+    .session-tree-badge { font-size: 10px; padding: 1px 4px; border-radius: 2px; margin-left: var(--space-2); }
+    .session-tree-badge.inferred { background-color: rgba(255,159,10,0.15); color: var(--warn); }
+    .session-tree-badge.raw { background-color: rgba(0,122,255,0.15); color: var(--accent); }
+
+    /* ─── Compact Run Info (sidebar) ────────────────────── */
+    .run-info-compact { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border); }
+    .run-info-title { font-size: var(--text-sm); font-weight: 700; color: var(--fg); margin-bottom: var(--space-2); line-height: 1.3; }
+    .run-info-status { margin-bottom: var(--space-2); }
+    .run-info-meta { font-size: var(--text-xs); color: var(--muted); display: flex; flex-direction: column; gap: 2px; margin-bottom: var(--space-2); }
+    .run-info-meta-item { display: flex; gap: var(--space-2); }
+    .run-info-meta-label { color: var(--meta); }
+    .run-info-meta-value { color: var(--fg-2); font-family: var(--font-mono); }
+    .run-info-stats { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+    .run-info-stat { font-size: 11px; color: var(--fg-2); display: flex; align-items: baseline; gap: 2px; }
+    .run-info-stat strong { color: var(--fg); font-weight: 700; font-size: var(--text-sm); }
+
+    /* ─── Timeline ───────────────────────────────────────── */
+    .timeline-controls { display: flex; gap: var(--space-3); padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--border); background-color: var(--surface); align-items: center; justify-content: space-between; }
+    .timeline-view-btns { display: flex; gap: var(--space-3); }
+    .timeline-view-btn { background-color: transparent; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-4); color: var(--muted); font-family: var(--font-body); font-size: var(--text-sm); cursor: pointer; transition: all var(--motion-fast) var(--ease-standard); }
+    .timeline-view-btn:hover { background-color: var(--surface); color: var(--fg); }
+    .timeline-view-btn.active { background-color: var(--accent); border-color: var(--accent); color: var(--accent-on); }
+    .timeline-filter { font-size: var(--text-xs); color: var(--meta); font-family: var(--font-mono); }
+
+    /* Timeline Layout: Center line with agent left, user right */
+    .timeline { padding: var(--space-4) var(--space-6); position: relative; }
+    .timeline-center-line { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background-color: var(--border); transform: translateX(-50%); z-index: 1; }
+    .timeline-row { display: grid; grid-template-columns: 1fr 40px 1fr; gap: 0; margin-bottom: var(--space-4); align-items: start; position: relative; z-index: 2; }
+    .timeline-row-dot { display: flex; align-items: flex-start; justify-content: center; padding-top: var(--space-4); position: relative; z-index: 3; }
+    .timeline-event-dot { width: 14px; height: 14px; border-radius: 50%; background-color: var(--surface); border: 2px solid var(--border); transition: all var(--motion-fast) var(--ease-standard); flex-shrink: 0; }
+    .timeline-row.replay-current .timeline-event-dot { transform: scale(1.4); box-shadow: 0 0 0 4px rgba(0,122,255,0.25); }
+    .timeline-row.session .timeline-event-dot { border-color: var(--accent); background-color: var(--accent); }
+    .timeline-row.message .timeline-event-dot { border-color: var(--success); background-color: var(--success); }
+    .timeline-row.tool .timeline-event-dot { border-color: var(--warn); background-color: var(--warn); }
+    .timeline-row.permission .timeline-event-dot { border-color: var(--danger); background-color: var(--danger); }
+    .timeline-row.file .timeline-event-dot { border-color: var(--fg-2); background-color: var(--fg-2); }
+    .timeline-row.error .timeline-event-dot { border-color: var(--danger); background-color: var(--danger); }
+    .timeline-row.todo .timeline-event-dot { border-color: #bf5af2; background-color: #bf5af2; }
+
+    /* Event Card Base */
+    .timeline-event { padding: var(--space-3) var(--space-4); border-radius: var(--radius-sm); cursor: pointer; transition: all var(--motion-fast) var(--ease-standard); border: 1px solid transparent; }
+    .timeline-event:hover { background-color: var(--surface); }
+    .timeline-event.replay-current { background-color: rgba(0,122,255,0.18); border-color: var(--accent); }
+    .timeline-row.past .timeline-event { opacity: 0.5; }
+    .timeline-event-time { font-size: var(--text-xs); color: var(--meta); font-family: var(--font-mono); margin-bottom: var(--space-1); display: flex; align-items: center; gap: var(--space-2); }
+    .timeline-event-title { font-weight: 500; color: var(--fg); margin-bottom: var(--space-1); font-size: var(--text-sm); }
+    .timeline-event-desc { font-size: var(--text-xs); color: var(--muted); line-height: 1.4; }
+    .timeline-event-tags { display: flex; gap: var(--space-2); margin-top: var(--space-2); flex-wrap: wrap; }
+    .timeline-event-tag { font-size: 10px; padding: 2px var(--space-2); border-radius: var(--radius-sm); background-color: var(--surface); color: var(--muted); }
+    .timeline-event-tag.raw { border: 1px solid rgba(0,122,255,0.3); color: var(--accent); }
+    .timeline-event-tag.enriched { border: 1px solid rgba(48,209,88,0.3); color: var(--success); }
+    .timeline-event-tag.inferred { border: 1px solid rgba(255,159,10,0.3); color: var(--warn); }
+    .timeline-event-seq { font-size: 10px; color: var(--meta); font-family: var(--font-mono); }
+    .timeline-event-agent { font-size: 10px; color: var(--accent); font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 2px; }
+
+    /* Agent side (left) */
+    .timeline-agent-side { display: flex; justify-content: flex-end; padding-right: var(--space-4); min-height: 40px; }
+    .timeline-agent-side .timeline-event { text-align: right; max-width: 100%; }
+    .timeline-agent-side .timeline-event-time { justify-content: flex-end; }
+    .timeline-agent-side .timeline-event-tags { justify-content: flex-end; }
+
+    /* User side (right) */
+    .timeline-user-side { display: flex; justify-content: flex-start; padding-left: var(--space-4); min-height: 40px; }
+    .timeline-user-side .timeline-event { text-align: left; max-width: 100%; background-color: rgba(0,122,255,0.08); border-color: rgba(0,122,255,0.2); }
+
+    /* SubAgent styling */
+    .timeline-event.subagent { border-style: dashed; border-color: var(--warn); background-color: rgba(255,159,10,0.05); }
+    .timeline-event.subagent.replay-current { background-color: rgba(255,159,10,0.15); border-color: var(--warn); }
+    .timeline-event.subagent .timeline-event-agent { color: var(--warn); }
+
+    /* Parallel subagent columns */
+    .timeline-parallel { display: grid; gap: var(--space-2); width: 100%; }
+    .timeline-parallel.cols-2 { grid-template-columns: 1fr 1fr; }
+    .timeline-parallel.cols-3 { grid-template-columns: 1fr 1fr 1fr; }
+    .timeline-parallel .timeline-event { font-size: var(--text-xs); padding: var(--space-2) var(--space-3); }
+    .timeline-parallel .timeline-event-title { font-size: 11px; }
+    .timeline-parallel .timeline-event-desc { font-size: 10px; }
+
+    /* Empty side placeholder */
+    .timeline-empty-side { min-height: 40px; }
+
+    /* ─── Event Detail ───────────────────────────────────── */
+    .detail-section { margin-bottom: var(--space-6); }
+    .detail-section-title { font-size: var(--text-sm); font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: var(--space-3); padding-bottom: var(--space-2); border-bottom: 1px solid var(--border); }
+    .detail-row { display: flex; justify-content: space-between; align-items: flex-start; padding: var(--space-2) 0; border-bottom: 1px solid var(--border-soft); }
+    .detail-row:last-child { border-bottom: none; }
+    .detail-label { color: var(--muted); font-size: var(--text-sm); }
+    .detail-value { color: var(--fg); font-size: var(--text-sm); text-align: right; max-width: 60%; word-break: break-word; }
+    .detail-value.mono { font-family: var(--font-mono); }
+    .detail-value.json { background-color: var(--surface); padding: var(--space-3); border-radius: var(--radius-sm); font-family: var(--font-mono); font-size: var(--text-xs); white-space: pre-wrap; max-height: 200px; overflow-y: auto; width: 100%; text-align: left; }
+    .detail-empty { color: var(--meta); font-style: italic; text-align: center; padding: var(--space-8) 0; }
+
+    /* ─── Bottom Tabs ────────────────────────────────────── */
+    .bottom-tabs { background-color: var(--surface); border-top: 1px solid var(--border); flex-shrink: 0; }
+    .tabs-header { display: flex; border-bottom: 1px solid var(--border); position: relative; padding-right: 40px; }
+    .tab-btn { background-color: transparent; border: none; border-bottom: 2px solid transparent; padding: var(--space-3) var(--space-5); color: var(--muted); font-family: var(--font-body); font-size: var(--text-sm); font-weight: 500; cursor: pointer; transition: all var(--motion-fast) var(--ease-standard); }
+    .tab-btn:hover { color: var(--fg); background-color: rgba(255,255,255,0.02); }
+    .tab-btn.active { color: var(--fg); border-bottom-color: var(--accent); }
+    .tab-count { font-size: var(--text-xs); color: var(--meta); margin-left: var(--space-2); }
+    .tabs-content { max-height: 0; overflow: hidden; transition: max-height 0.3s ease; }
+    .bottom-tabs.expanded .tabs-content { max-height: 240px; padding: var(--space-3) var(--space-5); overflow-y: auto; }
+    .tab-collapse-btn { position: absolute; right: var(--space-3); top: 50%; transform: translateY(-50%); background: none; border: 1px solid var(--border); color: var(--muted); cursor: pointer; width: 28px; height: 28px; border-radius: var(--radius-sm); display: flex; align-items: center; justify-content: center; transition: all var(--motion-fast) var(--ease-standard); }
+    .tab-collapse-btn:hover { color: var(--fg); background: var(--bg); border-color: var(--muted); }
+    .tab-collapse-btn svg { width: 14px; height: 14px; fill: currentColor; }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* ─── Files Table ────────────────────────────────────── */
+    .files-table { width: 100%; border-collapse: collapse; }
+    .files-table th, .files-table td { padding: var(--space-3) var(--space-4); text-align: left; border-bottom: 1px solid var(--border); }
+    .files-table th { color: var(--muted); font-weight: 500; font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.05em; cursor: pointer; user-select: none; }
+    .files-table th:hover { color: var(--fg); }
+    .files-table th.sorted { color: var(--accent); }
+    .files-table th .sort-arrow { margin-left: var(--space-1); font-size: 10px; }
+    .files-table tr:hover { background-color: rgba(255,255,255,0.02); }
+    .file-path { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--fg); }
+    .file-diff { font-size: var(--text-xs); color: var(--meta); font-family: var(--font-mono); margin-top: var(--space-1); }
+    .file-diff .add { color: var(--success); }
+    .file-diff .del { color: var(--danger); }
+    .file-action { font-size: var(--text-xs); padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); }
+    .file-action.added { background-color: rgba(48,209,88,0.15); color: var(--success); }
+    .file-action.modified { background-color: rgba(0,122,255,0.15); color: var(--accent); }
+    .file-action.deleted { background-color: rgba(255,59,48,0.15); color: var(--danger); }
+
+    /* ─── Todos ──────────────────────────────────────────── */
+    .todos-list { list-style: none; }
+    .todo-item { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-3) 0; border-bottom: 1px solid var(--border-soft); }
+    .todo-item:last-child { border-bottom: none; }
+    .todo-status { width: 18px; height: 18px; border-radius: var(--radius-sm); border: 2px solid var(--border); display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 2px; font-size: 10px; }
+    .todo-status.completed { background-color: var(--success); border-color: var(--success); color: var(--bg); }
+    .todo-status.in-progress { background-color: var(--accent); border-color: var(--accent); color: var(--accent-on); }
+    .todo-status.pending { background-color: transparent; border-color: var(--meta); }
+    .todo-content { flex: 1; }
+    .todo-text { color: var(--fg); margin-bottom: var(--space-1); }
+    .todo-text.done { text-decoration: line-through; color: var(--muted); }
+    .todo-meta { font-size: var(--text-xs); color: var(--muted); display: flex; gap: var(--space-3); flex-wrap: wrap; }
+    .todo-priority { font-size: var(--text-xs); padding: 1px 4px; border-radius: 2px; }
+    .todo-priority.high { background-color: rgba(255,59,48,0.15); color: var(--danger); }
+    .todo-priority.medium { background-color: rgba(255,159,10,0.15); color: var(--warn); }
+    .todo-priority.low { background-color: rgba(48,209,88,0.15); color: var(--success); }
+    .todo-flow { display: flex; align-items: center; gap: var(--space-1); margin-top: var(--space-1); }
+    .todo-flow-step { font-size: 10px; padding: 1px 4px; border-radius: 2px; }
+    .todo-flow-step.done { background-color: rgba(48,209,88,0.15); color: var(--success); }
+    .todo-flow-step.current { background-color: rgba(0,122,255,0.15); color: var(--accent); }
+    .todo-flow-step.future { background-color: var(--surface); color: var(--meta); }
+    .todo-flow-arrow { color: var(--meta); font-size: 10px; }
+
+    /* ─── Permissions ────────────────────────────────────── */
+    .permissions-list { list-style: none; }
+    .permission-item { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-sm); margin-bottom: var(--space-3); background-color: var(--bg); }
+    .permission-icon { width: 32px; height: 32px; border-radius: var(--radius-sm); background-color: rgba(255,159,10,0.15); color: var(--warn); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .permission-content { flex: 1; }
+    .permission-question { color: var(--fg); margin-bottom: var(--space-2); font-weight: 500; }
+    .permission-meta { font-size: var(--text-xs); color: var(--muted); display: flex; gap: var(--space-3); flex-wrap: wrap; }
+    .permission-decision { margin-top: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); font-size: var(--text-xs); font-weight: 500; display: inline-block; }
+    .permission-decision.allowed { background-color: rgba(48,209,88,0.15); color: var(--success); }
+    .permission-decision.denied { background-color: rgba(255,59,48,0.15); color: var(--danger); }
+    .permission-wait { font-size: var(--text-xs); color: var(--meta); margin-top: var(--space-1); font-family: var(--font-mono); }
+
+    /* ─── Messages ───────────────────────────────────────── */
+    .messages-list { list-style: none; }
+    .message-item { padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-sm); margin-bottom: var(--space-3); background-color: var(--bg); }
+    .message-header { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); }
+    .message-role { font-size: var(--text-xs); padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); font-weight: 500; text-transform: uppercase; }
+    .message-role.user { background-color: rgba(0,122,255,0.15); color: var(--accent); }
+    .message-role.assistant { background-color: rgba(48,209,88,0.15); color: var(--success); }
+    .message-role.agent { background-color: rgba(255,159,10,0.15); color: var(--warn); }
+    .message-time { font-size: var(--text-xs); color: var(--meta); font-family: var(--font-mono); }
+    .message-content { color: var(--fg); line-height: 1.6; }
+    .message-content code { background-color: var(--bg); padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); font-family: var(--font-mono); font-size: var(--text-sm); }
+
+    /* ─── Replay Controls ────────────────────────────────── */
+    .replay-controls { position: sticky; top: 0; left: 0; background-color: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--space-1) var(--space-3); display: flex; align-items: center; gap: var(--space-2); z-index: 10; margin-bottom: var(--space-3); width: fit-content; }
+    .replay-btn { background-color: transparent; border: none; color: var(--muted); font-size: var(--text-xs); cursor: pointer; padding: 2px var(--space-1); border-radius: 2px; transition: all var(--motion-fast) var(--ease-standard); font-family: var(--font-body); line-height: 1; }
+    .replay-btn:hover { color: var(--fg); background-color: var(--bg); }
+    .replay-btn.play { color: var(--accent); font-size: var(--text-sm); }
+    .replay-slider { width: 120px; height: 3px; background-color: var(--border); border-radius: var(--radius-pill); position: relative; cursor: pointer; }
+    .replay-slider-fill { height: 100%; background-color: var(--accent); border-radius: var(--radius-pill); width: 0%; transition: width var(--motion-fast) var(--ease-standard); }
+    .replay-slider-thumb { position: absolute; top: 50%; left: 0%; transform: translate(-50%, -50%); width: 8px; height: 8px; background-color: var(--accent); border-radius: 50%; cursor: grab; transition: left var(--motion-fast) var(--ease-standard); }
+    .replay-slider-thumb:hover { transform: translate(-50%, -50%) scale(1.3); }
+    .replay-time { font-size: 11px; color: var(--muted); font-family: var(--font-mono); min-width: 60px; }
+    .replay-speed { font-size: 10px; color: var(--meta); background: var(--bg); border: 1px solid var(--border); border-radius: 2px; padding: 1px 4px; cursor: pointer; font-family: var(--font-body); }
+    .replay-speed:hover { color: var(--fg); border-color: var(--accent); }
+
+    /* ─── Keyboard hint ──────────────────────────────────── */
+    .kbd { font-size: 10px; padding: 1px 4px; border: 1px solid var(--border); border-radius: 2px; color: var(--meta); font-family: var(--font-mono); background: var(--bg); }
+
+    /* ─── Footer ─────────────────────────────────────────── */
+    .footer { border-top: 1px solid var(--border); padding: var(--space-4) 0; background-color: var(--surface); }
+    .footer .container { max-width: var(--container-max); margin: 0 auto; padding: 0 var(--container-gutter-desktop); display: flex; justify-content: space-between; align-items: center; color: var(--meta); font-size: var(--text-sm); }
+    .footer-links { display: flex; gap: var(--space-6); list-style: none; }
+    .footer-links a { color: var(--meta); text-decoration: none; }
+    .footer-links a:hover { color: var(--fg); }
+
+    /* ─── Scrollbar ──────────────────────────────────────── */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--meta); }
+  </style>
+</head>
+<body>
+  <nav class="nav">
+    <div class="container">
+      <a href="index.html" class="nav-brand">OpenCode Observability</a>
+      <ul class="nav-links">
+        <li><a href="runs-list.html" class="active">Runs</a></li>
+        <li><a href="#">Sessions</a></li>
+        <li><a href="#">Settings</a></li>
+      </ul>
+    </div>
+  </nav>
+
+  <main class="main">
+    <div class="content-layout">
+      <!-- Session Tree -->
+      <div class="panel session-tree-panel">
+        <div class="panel-header">
+          <h2 class="panel-title">Sessions</h2>
+          <span class="kbd">1-4</span>
+        </div>
+        <div class="run-info-compact">
+          <div class="run-info-title">实现事件流观测插件 UI 原型</div>
+          <div class="run-info-status"><span class="badge badge-success"><span class="badge-dot"></span>成功</span></div>
+          <div class="run-info-meta">
+            <span class="run-info-meta-item"><span class="run-info-meta-label">Trace:</span> <span class="run-info-meta-value">tr_abc123def456</span></span>
+            <span class="run-info-meta-item"><span class="run-info-meta-label">时间:</span> <span class="run-info-meta-value">12:34:56 - 12:38:12</span></span>
+          </div>
+          <div class="run-info-stats">
+            <span class="run-info-stat"><strong>4</strong> sess</span>
+            <span class="run-info-stat"><strong>18</strong> tools</span>
+            <span class="run-info-stat"><strong>7</strong> files</span>
+            <span class="run-info-stat"><strong>3</strong> perms</span>
+            <span class="run-info-stat"><strong>8</strong> todos</span>
+          </div>
+        </div>
+        <div class="panel-content">
+          <ul class="session-tree" id="session-tree">
+            <li class="session-tree-item active" data-session="build-agent">
+              <div class="session-tree-header">
+                <span class="session-tree-icon">●</span>
+                <div class="session-tree-info">
+                  <div class="session-tree-name">Orchestrator <span class="session-tree-badge raw">main</span></div>
+                  <div class="session-tree-meta"><span>3m 16s</span><span>12 tools</span><span>8 msgs</span></div>
+                </div>
+              </div>
+              <ul class="session-tree-children">
+                <li class="session-tree-item" data-session="code-reviewer">
+                  <div class="session-tree-header">
+                    <span class="session-tree-icon">○</span>
+                    <div class="session-tree-info">
+                      <div class="session-tree-name">Reviewer <span class="session-tree-badge inferred">subagent</span></div>
+                      <div class="session-tree-meta"><span>1m 10s</span><span>4 tools</span></div>
+                    </div>
+                  </div>
+                </li>
+                <li class="session-tree-item" data-session="docs-writer">
+                  <div class="session-tree-header">
+                    <span class="session-tree-icon">○</span>
+                    <div class="session-tree-info">
+                      <div class="session-tree-name">DocWriter <span class="session-tree-badge inferred">subagent</span></div>
+                      <div class="session-tree-meta"><span>45s</span><span>2 tools</span></div>
+                    </div>
+                  </div>
+                </li>
+                <li class="session-tree-item" data-session="test-runner">
+                  <div class="session-tree-header">
+                    <span class="session-tree-icon">○</span>
+                    <div class="session-tree-info">
+                      <div class="session-tree-name">TestRunner <span class="session-tree-badge inferred">subagent</span></div>
+                      <div class="session-tree-meta"><span>39s</span><span>1 tool</span></div>
+                    </div>
+                  </div>
+                </li>
+              </ul>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Timeline -->
+      <div class="panel timeline-panel">
+        <div class="panel-header">
+          <h2 class="panel-title">Timeline</h2>
+        </div>
+        <div class="timeline-controls">
+          <div class="timeline-view-btns">
+            <button class="timeline-view-btn active" data-view="chronological">Chronological</button>
+            <button class="timeline-view-btn" data-view="by-session">By Session</button>
+            <button class="timeline-view-btn" data-view="critical-path">Critical Path</button>
+          </div>
+          <span class="timeline-filter" id="timeline-filter-label"></span>
+        </div>
+        <div class="panel-content">
+          <div class="replay-controls" id="replay-controls">
+            <button class="replay-btn" id="replay-prev" title="上一个事件 (←)">◀</button>
+            <button class="replay-btn play" id="replay-play" title="播放/暂停 (Space)">▶</button>
+            <button class="replay-btn" id="replay-next" title="下一个事件 (→)">▶</button>
+            <div class="replay-slider" id="replay-slider">
+              <div class="replay-slider-fill" id="replay-slider-fill"></div>
+              <div class="replay-slider-thumb" id="replay-slider-thumb"></div>
+            </div>
+            <div class="replay-time" id="replay-time">1 / 25</div>
+            <button class="replay-speed" id="replay-speed" title="切换播放速度 (S)">1x</button>
+          </div>
+          <div class="timeline" id="timeline"></div>
+        </div>
+      </div>
+
+      <!-- Event Detail -->
+      <div class="panel event-detail-panel hidden">
+        <div class="panel-header">
+          <h2 class="panel-title">Event Details</h2>
+          <div style="display:flex;align-items:center;gap:var(--space-2);">
+            <span class="kbd">E</span>
+            <button class="event-detail-close" id="event-detail-close-btn" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:var(--text-sm);padding:var(--space-1) var(--space-2);border-radius:var(--radius-sm);font-family:var(--font-body);" onmouseover="this.style.color='var(--fg)';this.style.background='var(--surface)'" onmouseout="this.style.color='var(--muted)';this.style.background='none'">✕</button>
+          </div>
+        </div>
+        <div class="panel-content" id="event-detail">
+          <div class="detail-empty">← 选择时间线中的事件查看详情</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Tabs -->
+    <div class="bottom-tabs">
+      <div class="tabs-header">
+        <button class="tab-btn active" data-tab="files">Files <span class="tab-count">7</span></button>
+        <button class="tab-btn" data-tab="todos">Todos <span class="tab-count">8</span></button>
+        <button class="tab-btn" data-tab="permissions">Permissions <span class="tab-count">3</span></button>
+        <button class="tab-btn" data-tab="messages">Messages <span class="tab-count">8</span></button>
+        <button class="tab-collapse-btn" id="tab-collapse-btn" title="收起面板">
+          <svg viewBox="0 0 20 20"><path d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"/></svg>
+        </button>
+      </div>
+      <div class="tabs-content">
+        <!-- Files -->
+        <div class="tab-panel active" id="files">
+          <table class="files-table">
+            <thead>
+              <tr>
+                <th data-sort="path">文件路径 <span class="sort-arrow"></span></th>
+                <th data-sort="action">操作 <span class="sort-arrow"></span></th>
+                <th data-sort="actor">修改者 <span class="sort-arrow"></span></th>
+                <th data-sort="added">新增 <span class="sort-arrow"></span></th>
+                <th data-sort="deleted">删除 <span class="sort-arrow"></span></th>
+                <th>首次</th>
+                <th>最后</th>
+              </tr>
+            </thead>
+            <tbody id="files-tbody"></tbody>
+          </table>
+        </div>
+
+        <!-- Todos -->
+        <div class="tab-panel" id="todos">
+          <ul class="todos-list" id="todos-list"></ul>
+        </div>
+
+        <!-- Permissions -->
+        <div class="tab-panel" id="permissions">
+          <ul class="permissions-list" id="permissions-list"></ul>
+        </div>
+
+        <!-- Messages -->
+        <div class="tab-panel" id="messages">
+          <ul class="messages-list" id="messages-list"></ul>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <div>OpenCode Event Observability Plugin</div>
+      <ul class="footer-links">
+        <li><a href="#">文档</a></li>
+        <li><a href="#">GitHub</a></li>
+        <li><a href="runs-list.html">返回列表</a></li>
+      </ul>
+    </div>
+  </footer>
+
+  <script>
+  (function() {
+    // ─── Agent Name Mapping ────────────────────────────────────
+    const AGENT_NAMES = {
+      'build-agent': 'Orchestrator',
+      'code-reviewer': 'Reviewer',
+      'docs-writer': 'DocWriter',
+      'test-runner': 'TestRunner',
+      'user': 'User'
+    };
+
+    const AGENT_TYPES = {
+      'build-agent': 'main',
+      'code-reviewer': 'subagent',
+      'docs-writer': 'subagent',
+      'test-runner': 'subagent',
+      'user': 'user'
+    };
+
+    // ─── Event Data ──────────────────────────────────────────
+    const EVENTS = [
+      { id: 1, kind: 'session', name: 'Session created', desc: '主 session 启动', session: 'build-agent', time: '12:34:56', duration: null, seq: 1, quality: 'raw',
+        detail: { type: 'session', status: 'active', actor: 'build-agent', subject: 'build-agent', payload: { sessionId: 'sess_main', parentSessionId: null, model: 'anthropic/claude-sonnet-4-20250514', maxTokens: 8192 } } },
+      { id: 2, kind: 'message', name: 'User message', desc: '根据 openspec 和 docs 目录中的文档制作一个 UI 的高保真原型', session: 'build-agent', time: '12:34:58', duration: null, seq: 2, quality: 'raw',
+        detail: { type: 'message', status: 'received', actor: 'user', subject: 'request', payload: { role: 'user', content: '根据 openspec\\changes\\add-opencode-event-stream-observability 和 docs\\opencode-event-observability 中的文档制作一个 UI 的高保真原型', tokens: 156 } } },
+      { id: 3, kind: 'message', name: 'Orchestrator thinking', desc: '正在分析需求并规划实现方案...', session: 'build-agent', time: '12:35:00', duration: '2.1s', seq: 3, quality: 'enriched',
+        detail: { type: 'message', status: 'streaming', actor: 'build-agent', subject: 'thinking', payload: { role: 'assistant', content: '我需要先了解文档内容，然后为您生成 UI 原型...', tokens: 89, model: 'claude-sonnet-4-20250514' } } },
+      { id: 4, kind: 'tool', name: 'Orchestrator ToolCall: read', desc: '读取 design.md (111 lines, 4.2 KB)', session: 'build-agent', time: '12:35:03', duration: '1.8s', seq: 4, quality: 'raw',
+        detail: { type: 'tool', status: 'success', actor: 'build-agent', subject: 'openspec/changes/.../design.md', payload: { tool: 'read', args: { path: 'openspec/changes/add-opencode-event-stream-observability/design.md' }, result: { lines: 111, size: '4.2 KB', truncated: false } } } },
+      { id: 5, kind: 'tool', name: 'Orchestrator ToolCall: read', desc: '读取 ui-information-architecture.md (234 lines)', session: 'build-agent', time: '12:35:06', duration: '2.3s', seq: 5, quality: 'raw',
+        detail: { type: 'tool', status: 'success', actor: 'build-agent', subject: 'docs/.../04-ui-information-architecture.md', payload: { tool: 'read', args: { path: 'docs/opencode-event-observability/04-ui-information-architecture-and-replay.md' }, result: { lines: 234, size: '8.1 KB', truncated: false } } } },
+      { id: 6, kind: 'tool', name: 'Orchestrator ToolCall: read', desc: '读取 data-quality-markers.md (89 lines)', session: 'build-agent', time: '12:35:09', duration: '1.2s', seq: 6, quality: 'raw',
+        detail: { type: 'tool', status: 'success', actor: 'build-agent', subject: 'docs/.../06-data-quality-markers.md', payload: { tool: 'read', args: { path: 'docs/opencode-event-observability/06-data-quality-markers.md' }, result: { lines: 89, size: '3.1 KB', truncated: false } } } },
+      { id: 7, kind: 'message', name: 'Orchestrator response', desc: '我已经阅读了设计文档，开始创建原型...', session: 'build-agent', time: '12:35:12', duration: null, seq: 7, quality: 'raw',
+        detail: { type: 'message', status: 'completed', actor: 'build-agent', subject: 'response', payload: { role: 'assistant', content: '我已经阅读了设计文档。这是一个 OpenCode 事件流观测插件的高保真原型...', tokens: 342 } } },
+      { id: 8, kind: 'tool', name: 'Orchestrator ToolCall: todowrite', desc: '创建 6 项任务计划', session: 'build-agent', time: '12:35:14', duration: '0.3s', seq: 8, quality: 'raw',
+        detail: { type: 'tool', status: 'success', actor: 'build-agent', subject: 'todo-list', payload: { tool: 'todowrite', args: { todos: ['阅读设计文档', '规划页面结构', '创建 index.html', '创建 runs-list.html', '创建 run-detail.html', '自检'] }, result: { created: 6 } } } },
+      { id: 9, kind: 'todo', name: 'Todo updated', desc: '"阅读设计文档" → completed', session: 'build-agent', time: '12:35:15', duration: null, seq: 9, quality: 'inferred',
+        detail: { type: 'todo', status: 'completed', actor: 'build-agent', subject: '阅读设计文档', payload: { action: 'complete', todo: '阅读设计文档', previousStatus: 'in_progress', priority: 'high' } } },
+      { id: 10, kind: 'permission', name: 'Permission asked', desc: '是否允许写入文件 index.html？', session: 'build-agent', time: '12:35:18', duration: '3.2s', seq: 10, quality: 'raw',
+        detail: { type: 'permission', status: 'allowed', actor: 'build-agent', subject: 'index.html', payload: { tool: 'write', path: 'index.html', decision: 'allowed', waitMs: 3200, question: '是否允许写入文件 index.html？' } } },
+      { id: 11, kind: 'tool', name: 'Orchestrator ToolCall: write', desc: '写入 index.html (685 lines)', session: 'build-agent', time: '12:35:22', duration: '4.5s', seq: 11, quality: 'raw',
+        detail: { type: 'tool', status: 'success', actor: 'build-agent', subject: 'index.html', payload: { tool: 'write', args: { path: 'index.html', content: '...' }, result: { lines: 685, size: '22.1 KB' } } } },
+      { id: 12, kind: 'file', name: 'File created', desc: 'index.html — 新增 685 行', session: 'build-agent', time: '12:35:22', duration: null, seq: 12, quality: 'raw',
+        detail: { type: 'file', status: 'created', actor: 'build-agent', subject: 'index.html', payload: { action: 'created', path: 'index.html', added: 685, deleted: 0, diff: '+685 lines' } } },
+      { id: 13, kind: 'todo', name: 'Todo updated', desc: '"创建 index.html" → completed', session: 'build-agent', time: '12:35:25', duration: null, seq: 13, quality: 'inferred',
+        detail: { type: 'todo', status: 'completed', actor: 'build-agent', subject: '创建 index.html', payload: { action: 'complete', todo: '创建 index.html', previousStatus: 'in_progress', priority: 'high' } } },
+      { id: 14, kind: 'permission', name: 'Permission asked', desc: '是否允许写入文件 runs-list.html？', session: 'build-agent', time: '12:35:28', duration: '2.8s', seq: 14, quality: 'raw',
+        detail: { type: 'permission', status: 'allowed', actor: 'build-agent', subject: 'runs-list.html', payload: { tool: 'write', path: 'runs-list.html', decision: 'allowed', waitMs: 2800, question: '是否允许写入文件 runs-list.html？' } } },
+      { id: 15, kind: 'tool', name: 'Orchestrator ToolCall: write', desc: '写入 runs-list.html (763 lines)', session: 'build-agent', time: '12:35:32', duration: '5.1s', seq: 15, quality: 'raw',
+        detail: { type: 'tool', status: 'success', actor: 'build-agent', subject: 'runs-list.html', payload: { tool: 'write', args: { path: 'runs-list.html', content: '...' }, result: { lines: 763, size: '24.8 KB' } } } },
+      { id: 16, kind: 'file', name: 'File created', desc: 'runs-list.html — 新增 763 行', session: 'build-agent', time: '12:35:32', duration: null, seq: 16, quality: 'raw',
+        detail: { type: 'file', status: 'created', actor: 'build-agent', subject: 'runs-list.html', payload: { action: 'created', path: 'runs-list.html', added: 763, deleted: 0, diff: '+763 lines' } } },
+      // ─── Parallel SubAgents Start (time: 12:35:35) ─────────
+      { id: 17, kind: 'session', name: 'Child session started', desc: '子 session 启动：Reviewer', session: 'code-reviewer', time: '12:35:35', duration: null, seq: 17, quality: 'inferred',
+        detail: { type: 'session', status: 'active', actor: 'build-agent', subject: 'code-reviewer', payload: { sessionId: 'sess_review', parentSessionId: 'sess_main', triggeredBy: 'task delegation' } } },
+      { id: 26, kind: 'session', name: 'Child session started', desc: '子 session 启动：DocWriter', session: 'docs-writer', time: '12:35:35', duration: null, seq: 26, quality: 'inferred',
+        detail: { type: 'session', status: 'active', actor: 'build-agent', subject: 'docs-writer', payload: { sessionId: 'sess_docs', parentSessionId: 'sess_main', triggeredBy: 'task delegation' } } },
+      { id: 27, kind: 'session', name: 'Child session started', desc: '子 session 启动：TestRunner', session: 'test-runner', time: '12:35:35', duration: null, seq: 27, quality: 'inferred',
+        detail: { type: 'session', status: 'active', actor: 'build-agent', subject: 'test-runner', payload: { sessionId: 'sess_test', parentSessionId: 'sess_main', triggeredBy: 'task delegation' } } },
+      // ─── Parallel Tool Calls (time: 12:35:38) ──────────────
+      { id: 18, kind: 'tool', name: 'Reviewer ToolCall: read', desc: '代码审查：读取 index.html', session: 'code-reviewer', time: '12:35:38', duration: '1.5s', seq: 18, quality: 'raw',
+        detail: { type: 'tool', status: 'success', actor: 'code-reviewer', subject: 'index.html', payload: { tool: 'read', args: { path: 'index.html' }, result: { lines: 685, purpose: 'code review' } } } },
+      { id: 28, kind: 'tool', name: 'DocWriter ToolCall: read', desc: '文档编写：读取 README 模板', session: 'docs-writer', time: '12:35:38', duration: '1.2s', seq: 28, quality: 'raw',
+        detail: { type: 'tool', status: 'success', actor: 'docs-writer', subject: 'README.md', payload: { tool: 'read', args: { path: 'README.md' }, result: { lines: 45, purpose: 'docs generation' } } } },
+      { id: 29, kind: 'tool', name: 'TestRunner ToolCall: bash', desc: '测试运行：执行 npm test', session: 'test-runner', time: '12:35:38', duration: '2.8s', seq: 29, quality: 'raw',
+        detail: { type: 'tool', status: 'success', actor: 'test-runner', subject: 'test-suite', payload: { tool: 'bash', args: { command: 'npm test' }, result: { passed: 12, failed: 0, duration: '2.8s' } } } },
+      // ─── More parallel actions (time: 12:35:42) ────────────
+      { id: 19, kind: 'tool', name: 'Reviewer ToolCall: read', desc: '代码审查：读取 runs-list.html', session: 'code-reviewer', time: '12:35:42', duration: '1.8s', seq: 19, quality: 'raw',
+        detail: { type: 'tool', status: 'success', actor: 'code-reviewer', subject: 'runs-list.html', payload: { tool: 'read', args: { path: 'runs-list.html' }, result: { lines: 763, purpose: 'code review' } } } },
+      { id: 30, kind: 'tool', name: 'DocWriter ToolCall: write', desc: '文档编写：更新 README.md', session: 'docs-writer', time: '12:35:42', duration: '2.1s', seq: 30, quality: 'raw',
+        detail: { type: 'tool', status: 'success', actor: 'docs-writer', subject: 'README.md', payload: { tool: 'write', args: { path: 'README.md', content: '...' }, result: { lines: 89, size: '3.2 KB' } } } },
+      // ─── Error + Fix (time: 12:35:45) ──────────────────────
+      { id: 20, kind: 'error', name: 'Tool error', desc: 'lint 失败：Unexpected var, use let or const instead', session: 'code-reviewer', time: '12:35:45', duration: '0.1s', seq: 20, quality: 'raw',
+        detail: { type: 'error', status: 'error', actor: 'code-reviewer', subject: 'eslint', payload: { tool: 'bash', command: 'npm run lint', error: 'Unexpected var, use let or const instead', file: 'runs-list.html', line: 714, column: 5, severity: 'warning' } } },
+      { id: 31, kind: 'file', name: 'File modified', desc: 'README.md — 新增 44 行', session: 'docs-writer', time: '12:35:45', duration: null, seq: 31, quality: 'raw',
+        detail: { type: 'file', status: 'modified', actor: 'docs-writer', subject: 'README.md', payload: { action: 'modified', path: 'README.md', added: 44, deleted: 4, diff: '+44 -4' } } },
+      // ─── Fix + More parallel (time: 12:35:48) ───────────────
+      { id: 21, kind: 'tool', name: 'Reviewer ToolCall: edit', desc: '修复 var → const (runs-list.html:714)', session: 'code-reviewer', time: '12:35:48', duration: '0.4s', seq: 21, quality: 'raw',
+        detail: { type: 'tool', status: 'success', actor: 'code-reviewer', subject: 'runs-list.html', payload: { tool: 'edit', args: { file: 'runs-list.html', line: 714, change: 'var → const' }, result: { fixed: true } } } },
+      { id: 32, kind: 'todo', name: 'Todo updated', desc: '"编写 README 文档" → completed', session: 'docs-writer', time: '12:35:48', duration: null, seq: 32, quality: 'inferred',
+        detail: { type: 'todo', status: 'completed', actor: 'docs-writer', subject: '编写 README 文档', payload: { action: 'complete', todo: '编写 README 文档', previousStatus: 'in_progress', priority: 'low' } } },
+      // ─── Sessions End (time: 12:35:50) ─────────────────────
+      { id: 22, kind: 'session', name: 'Child session ended', desc: '子 session 结束：Reviewer', session: 'code-reviewer', time: '12:35:50', duration: null, seq: 22, quality: 'inferred',
+        detail: { type: 'session', status: 'ended', actor: 'code-reviewer', subject: 'build-agent', payload: { sessionId: 'sess_review', duration: '15s', toolsUsed: 4 } } },
+      { id: 33, kind: 'session', name: 'Child session ended', desc: '子 session 结束：DocWriter', session: 'docs-writer', time: '12:35:50', duration: null, seq: 33, quality: 'inferred',
+        detail: { type: 'session', status: 'ended', actor: 'docs-writer', subject: 'build-agent', payload: { sessionId: 'sess_docs', duration: '15s', toolsUsed: 2 } } },
+      { id: 34, kind: 'session', name: 'Child session ended', desc: '子 session 结束：TestRunner', session: 'test-runner', time: '12:35:52', duration: null, seq: 34, quality: 'inferred',
+        detail: { type: 'session', status: 'ended', actor: 'test-runner', subject: 'build-agent', payload: { sessionId: 'sess_test', duration: '17s', toolsUsed: 1 } } },
+      // ─── Back to Orchestrator ──────────────────────────────
+      { id: 23, kind: 'tool', name: 'Orchestrator ToolCall: write', desc: '写入 run-detail.html (1752 lines)', session: 'build-agent', time: '12:35:55', duration: '8.2s', seq: 23, quality: 'raw',
+        detail: { type: 'tool', status: 'success', actor: 'build-agent', subject: 'run-detail.html', payload: { tool: 'write', args: { path: 'run-detail.html', content: '...' }, result: { lines: 1752, size: '56.3 KB' } } } },
+      { id: 24, kind: 'file', name: 'File created', desc: 'run-detail.html — 新增 1752 行', session: 'build-agent', time: '12:35:55', duration: null, seq: 24, quality: 'raw',
+        detail: { type: 'file', status: 'created', actor: 'build-agent', subject: 'run-detail.html', payload: { action: 'created', path: 'run-detail.html', added: 1752, deleted: 0, diff: '+1752 lines' } } },
+      { id: 25, kind: 'message', name: 'Orchestrator final message', desc: '已完成全部 3 个页面的创建，所有功能正常...', session: 'build-agent', time: '12:38:12', duration: null, seq: 25, quality: 'raw',
+        detail: { type: 'message', status: 'completed', actor: 'build-agent', subject: 'response', payload: { role: 'assistant', content: '已完成全部 3 个页面的创建。index.html 包含落地页和导航；runs-list.html 实现了筛选和表格；run-detail.html 包含三栏布局、时间线和回放控制。', tokens: 128 } } }
+    ];
+
+    // ─── Files Data ──────────────────────────────────────────
+    const FILES = [
+      { path: 'index.html', action: 'added', actor: 'Orchestrator', added: 685, deleted: 0, first: '12:35:22', last: '12:37:00' },
+      { path: 'runs-list.html', action: 'added', actor: 'Orchestrator', added: 763, deleted: 0, first: '12:35:32', last: '12:37:10' },
+      { path: 'run-detail.html', action: 'added', actor: 'Orchestrator', added: 1752, deleted: 0, first: '12:35:55', last: '12:38:10' },
+      { path: 'openspec/config.yaml', action: 'modified', actor: 'Reviewer', added: 5, deleted: 2, first: '12:35:05', last: '12:36:40' },
+      { path: 'package.json', action: 'modified', actor: 'Orchestrator', added: 3, deleted: 1, first: '12:36:00', last: '12:36:00' },
+      { path: '.eslintrc.js', action: 'added', actor: 'Reviewer', added: 12, deleted: 0, first: '12:35:40', last: '12:35:40' },
+      { path: 'README.md', action: 'modified', actor: 'DocWriter', added: 44, deleted: 4, first: '12:36:50', last: '12:37:20' }
+    ];
+
+    // ─── Todos Data ──────────────────────────────────────────
+    const TODOS = [
+      { text: '阅读 OpenCode 设计系统文档和 UI 架构文档', status: 'completed', priority: 'high', completedAt: '12:35:10', actor: 'Orchestrator' },
+      { text: '规划页面结构：Runs 列表 + Run 详情（2个页面）', status: 'completed', priority: 'high', completedAt: '12:35:15', actor: 'Orchestrator' },
+      { text: '创建基础 HTML 结构，绑定 OpenCode 设计系统 token', status: 'completed', priority: 'high', completedAt: '12:35:20', actor: 'Orchestrator' },
+      { text: '实现落地页 index.html', status: 'completed', priority: 'high', completedAt: '12:35:25', actor: 'Orchestrator' },
+      { text: '实现 Runs 列表页面 runs-list.html', status: 'completed', priority: 'medium', completedAt: '12:35:45', actor: 'Orchestrator' },
+      { text: '代码审查 + lint 修复', status: 'completed', priority: 'medium', completedAt: '12:35:50', actor: 'Reviewer' },
+      { text: '实现 Run 详情页面 run-detail.html', status: 'completed', priority: 'medium', completedAt: '12:38:10', actor: 'Orchestrator' },
+      { text: '编写 README 文档', status: 'completed', priority: 'low', completedAt: '12:35:48', actor: 'DocWriter' }
+    ];
+
+    // ─── Permissions Data ────────────────────────────────────
+    const PERMISSIONS = [
+      { question: '是否允许写入文件 index.html？', tool: 'write', session: 'Orchestrator', time: '12:35:18', decision: 'allowed', wait: '3.2s' },
+      { question: '是否允许写入文件 runs-list.html？', tool: 'write', session: 'Orchestrator', time: '12:35:28', decision: 'allowed', wait: '2.8s' },
+      { question: '是否允许执行 bash 命令 npm run lint？', tool: 'bash', session: 'Reviewer', time: '12:35:44', decision: 'denied', wait: '5.0s' }
+    ];
+
+    // ─── Messages Data ───────────────────────────────────────
+    const MESSAGES = [
+      { role: 'user', time: '12:34:58', content: '根据 openspec\\changes\\add-opencode-event-stream-observability 和 docs\\opencode-event-observability 中的文档制作一个 UI 的高保真原型' },
+      { role: 'assistant', time: '12:35:00', content: '我需要先了解文档内容，然后为您生成 UI 原型。让我读取相关文档：' },
+      { role: 'assistant', time: '12:35:12', content: '我已经阅读了设计文档。这是一个 <strong>OpenCode 事件流观测插件</strong> 的高保真原型，用于复盘 AI agent 的执行过程。我将创建 3 个页面：落地页、Runs 列表、Run 详情。' },
+      { role: 'user', time: '12:35:14', content: '[form answers — task-type]<br>- 我们要做什么？: 数据看板<br>- 目标平台: 桌面网页<br>- 目标用户: AI 开发者<br>- 大概需要多少内容？: 1到3个页面，以 Agent 任务事件流回放为核心' },
+      { role: 'assistant', time: '12:35:16', content: '明白了，我将专注于事件流回放体验。开始创建文件...' },
+      { role: 'assistant', time: '12:35:25', content: '已完成 <code>index.html</code> 落地页，包含 hero 区、6 个功能卡片和系统概览。接下来创建 Runs 列表。' },
+      { role: 'assistant', time: '12:37:10', content: '已完成 <code>runs-list.html</code>，包含筛选栏、排序功能和 6 条示例数据。现在创建最复杂的 Run 详情页。' },
+      { role: 'assistant', time: '12:38:12', content: '全部完成！3 个页面均已创建：<br>1. <code>index.html</code> — 落地页<br>2. <code>runs-list.html</code> — Runs 列表<br>3. <code>run-detail.html</code> — Run 详情（三栏布局 + 时间线 + 回放控制）<br><br>所有页面使用 OpenCode 设计系统，支持键盘快捷键操作。' }
+    ];
+
+    // ─── State ───────────────────────────────────────────────
+    let currentEventIndex = 0;
+    let activeSession = null;
+    let isPlaying = false;
+    let playInterval = null;
+    let playSpeed = 1000;
+    let currentView = 'chronological';
+    let filteredEvents = [...EVENTS];
+
+    // ─── Render Timeline ─────────────────────────────────────
+    function renderTimeline() {
+      const container = document.getElementById('timeline');
+      container.innerHTML = '<div class="timeline-center-line"></div>';
+
+      // Group events by time for parallel display
+      const timeGroups = {};
+      filteredEvents.forEach((evt, idx) => {
+        const timeKey = evt.time;
+        if (!timeGroups[timeKey]) timeGroups[timeKey] = [];
+        timeGroups[timeKey].push({ ...evt, globalIndex: idx });
+      });
+
+      // Render each time group
+      Object.entries(timeGroups).forEach(([time, events]) => {
+        // Separate agent and user events
+        const agentEvents = events.filter(e => e.detail.actor !== 'user');
+        const userEvents = events.filter(e => e.detail.actor === 'user');
+
+        // Create timeline row
+        const row = document.createElement('div');
+        row.className = `timeline-row ${events[0].kind}`;
+        if (events.some(e => e.globalIndex === currentEventIndex)) row.classList.add('replay-current');
+        if (events.every(e => e.globalIndex < currentEventIndex)) row.classList.add('past');
+
+        // Agent side (left)
+        const agentSide = document.createElement('div');
+        agentSide.className = 'timeline-agent-side';
+
+        if (agentEvents.length === 1) {
+          // Single agent event
+          const evt = agentEvents[0];
+          agentSide.innerHTML = renderEventCard(evt, 'agent');
+        } else if (agentEvents.length > 1) {
+          // Parallel agent events
+          const parallel = document.createElement('div');
+          parallel.className = `timeline-parallel cols-${Math.min(agentEvents.length, 3)}`;
+          agentEvents.forEach(evt => {
+            parallel.innerHTML += renderEventCard(evt, 'subagent');
+          });
+          agentSide.appendChild(parallel);
+        } else {
+          agentSide.innerHTML = '<div class="timeline-empty-side"></div>';
+        }
+
+        // Center dot
+        const dotSide = document.createElement('div');
+        dotSide.className = 'timeline-row-dot';
+        dotSide.innerHTML = '<div class="timeline-event-dot"></div>';
+
+        // User side (right)
+        const userSide = document.createElement('div');
+        userSide.className = 'timeline-user-side';
+
+        if (userEvents.length === 1) {
+          const evt = userEvents[0];
+          userSide.innerHTML = renderEventCard(evt, 'user');
+        } else if (userEvents.length > 1) {
+          const parallel = document.createElement('div');
+          parallel.className = `timeline-parallel cols-${Math.min(userEvents.length, 3)}`;
+          userEvents.forEach(evt => {
+            parallel.innerHTML += renderEventCard(evt, 'user');
+          });
+          userSide.appendChild(parallel);
+        } else {
+          userSide.innerHTML = '<div class="timeline-empty-side"></div>';
+        }
+
+        row.appendChild(agentSide);
+        row.appendChild(dotSide);
+        row.appendChild(userSide);
+
+        container.appendChild(row);
+      });
+    }
+
+    function renderEventCard(evt, type) {
+      const agentName = AGENT_NAMES[evt.detail.actor] || evt.detail.actor;
+      const isSubagent = AGENT_TYPES[evt.detail.actor] === 'subagent';
+      const agentType = isSubagent ? 'subagent' : type;
+
+      return `
+        <div class="timeline-event ${evt.kind} ${agentType}" data-index="${evt.globalIndex}" data-id="${evt.id}">
+          <div class="timeline-event-agent">${agentName}</div>
+          <div class="timeline-event-time">${evt.time} <span class="timeline-event-seq">#${evt.seq}</span></div>
+          <div class="timeline-event-title">${evt.name}</div>
+          <div class="timeline-event-desc">${evt.desc}</div>
+          <div class="timeline-event-tags">
+            <span class="timeline-event-tag ${evt.kind}">${evt.kind}</span>
+            <span class="timeline-event-tag ${evt.quality}">${evt.quality}</span>
+            ${evt.duration ? `<span class="timeline-event-tag">${evt.duration}</span>` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    // ─── Select Event ────────────────────────────────────────
+    function selectEvent(idx) {
+      currentEventIndex = idx;
+      updateReplayUI();
+      renderTimeline();
+      renderEventDetail();
+      scrollToCurrentEvent();
+      showEventDetail();
+    }
+
+    // ─── Show/Hide Event Detail Panel ────────────────────────
+    function showEventDetail() {
+      const panel = document.querySelector('.event-detail-panel');
+      const layout = document.querySelector('.content-layout');
+      panel.classList.remove('hidden');
+      layout.classList.add('event-detail-open');
+    }
+
+    function closeEventDetail() {
+      const panel = document.querySelector('.event-detail-panel');
+      const layout = document.querySelector('.content-layout');
+      panel.classList.add('hidden');
+      layout.classList.remove('event-detail-open');
+    }
+
+    // ─── Scroll to Current ───────────────────────────────────
+    function scrollToCurrentEvent() {
+      const el = document.querySelector('.timeline-row.replay-current');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    // ─── Render Event Detail ─────────────────────────────────
+    function renderEventDetail() {
+      const container = document.getElementById('event-detail');
+      const evt = filteredEvents[currentEventIndex];
+      if (!evt) { container.innerHTML = '<div class="detail-empty">← 选择时间线中的事件查看详情</div>'; return; }
+      const d = evt.detail;
+      const agentName = AGENT_NAMES[d.actor] || d.actor;
+      const agentType = AGENT_TYPES[d.actor] || 'unknown';
+      let html = `
+        <div class="detail-section">
+          <h3 class="detail-section-title">基本信息</h3>
+          <div class="detail-row"><span class="detail-label">事件类型</span><span class="detail-value">${d.type}</span></div>
+          <div class="detail-row"><span class="detail-label">事件名称</span><span class="detail-value">${evt.name}</span></div>
+          <div class="detail-row"><span class="detail-label">状态</span><span class="detail-value"><span class="badge badge-${d.status === 'success' || d.status === 'completed' || d.status === 'allowed' ? 'success' : d.status === 'error' ? 'danger' : 'info'}"><span class="badge-dot"></span>${d.status}</span></span></div>
+          <div class="detail-row"><span class="detail-label">时间</span><span class="detail-value mono">${evt.time}</span></div>
+          ${evt.duration ? `<div class="detail-row"><span class="detail-label">耗时</span><span class="detail-value mono">${evt.duration}</span></div>` : ''}
+          <div class="detail-row"><span class="detail-label">Sequence</span><span class="detail-value mono">#${evt.seq}</span></div>
+          <div class="detail-row"><span class="detail-label">数据质量</span><span class="detail-value"><span class="timeline-event-tag ${evt.quality}">${evt.quality}</span></span></div>
+        </div>
+        <div class="detail-section">
+          <h3 class="detail-section-title">关联对象</h3>
+          <div class="detail-row"><span class="detail-label">Agent</span><span class="detail-value">${agentName} <span class="badge badge-${agentType === 'main' ? 'info' : agentType === 'subagent' ? 'warn' : 'success'}">${agentType}</span></span></div>
+          <div class="detail-row"><span class="detail-label">Subject</span><span class="detail-value mono">${d.subject}</span></div>
+          <div class="detail-row"><span class="detail-label">Session</span><span class="detail-value">${evt.session}</span></div>
+        </div>
+        <div class="detail-section">
+          <h3 class="detail-section-title">Payload</h3>
+          <div class="detail-value json">${JSON.stringify(d.payload, null, 2)}</div>
+        </div>
+      `;
+      container.innerHTML = html;
+    }
+
+    // ─── Render Bottom Tabs ──────────────────────────────────
+    function renderFiles() {
+      const tbody = document.getElementById('files-tbody');
+      tbody.innerHTML = FILES.map(f => `
+        <tr>
+          <td><span class="file-path">${f.path}</span>${f.action === 'modified' ? `<div class="file-diff"><span class="add">+${f.added}</span> <span class="del">-${f.deleted}</span></div>` : ''}</td>
+          <td><span class="file-action ${f.action}">${f.action === 'added' ? '新增' : f.action === 'modified' ? '修改' : '删除'}</span></td>
+          <td>${f.actor}</td>
+          <td>${f.added}</td>
+          <td>${f.deleted}</td>
+          <td>${f.first}</td>
+          <td>${f.last}</td>
+        </tr>
+      `).join('');
+    }
+
+    function renderTodos() {
+      const list = document.getElementById('todos-list');
+      const flowSteps = ['pending', 'in_progress', 'completed'];
+      list.innerHTML = TODOS.map(t => {
+        const currentIdx = flowSteps.indexOf(t.status);
+        const flow = flowSteps.map((s, i) => {
+          let cls = 'future';
+          if (i < currentIdx) cls = 'done';
+          else if (i === currentIdx) cls = 'current';
+          return `<span class="todo-flow-step ${cls}">${s.replace('_', ' ')}</span>`;
+        }).join('<span class="todo-flow-arrow">→</span>');
+        return `
+          <li class="todo-item">
+            <div class="todo-status ${t.status === 'completed' ? 'completed' : t.status === 'in-progress' ? 'in-progress' : 'pending'}">${t.status === 'completed' ? '✓' : t.status === 'in-progress' ? '○' : ''}</div>
+            <div class="todo-content">
+              <div class="todo-text ${t.status === 'completed' ? 'done' : ''}">${t.text}</div>
+              <div class="todo-meta">
+                <span class="todo-priority ${t.priority}">${t.priority}</span>
+                ${t.actor ? `<span>Agent: ${t.actor}</span>` : ''}
+                ${t.completedAt ? `<span>完成于 ${t.completedAt}</span>` : '<span>进行中</span>'}
+              </div>
+              <div class="todo-flow">${flow}</div>
+            </div>
+          </li>
+        `;
+      }).join('');
+    }
+
+    function renderPermissions() {
+      const list = document.getElementById('permissions-list');
+      list.innerHTML = PERMISSIONS.map(p => `
+        <li class="permission-item">
+          <div class="permission-icon">⚠</div>
+          <div class="permission-content">
+            <div class="permission-question">${p.question}</div>
+            <div class="permission-meta">
+              <span>时间: ${p.time}</span>
+              <span>工具: ${p.tool}</span>
+              <span>Session: ${p.session}</span>
+            </div>
+            <div class="permission-decision ${p.decision}">${p.decision === 'allowed' ? '已允许' : '已拒绝'}</div>
+            <div class="permission-wait">等待时间: ${p.wait}</div>
+          </div>
+        </li>
+      `).join('');
+    }
+
+    function renderMessages() {
+      const list = document.getElementById('messages-list');
+      list.innerHTML = MESSAGES.map(m => `
+        <li class="message-item">
+          <div class="message-header">
+            <span class="message-role ${m.role}">${m.role}</span>
+            <span class="message-time">${m.time}</span>
+          </div>
+          <div class="message-content">${m.content}</div>
+        </li>
+      `).join('');
+    }
+
+    // ─── Replay Controls ─────────────────────────────────────
+    function updateReplayUI() {
+      const total = filteredEvents.length;
+      document.getElementById('replay-time').textContent = `${currentEventIndex + 1} / ${total}`;
+      const pct = total > 1 ? (currentEventIndex / (total - 1)) * 100 : 0;
+      document.getElementById('replay-slider-fill').style.width = `${pct}%`;
+      document.getElementById('replay-slider-thumb').style.left = `${pct}%`;
+    }
+
+    function prevEvent() {
+      if (currentEventIndex > 0) selectEvent(currentEventIndex - 1);
+    }
+
+    function nextEvent() {
+      if (currentEventIndex < filteredEvents.length - 1) selectEvent(currentEventIndex + 1);
+    }
+
+    function togglePlay() {
+      if (isPlaying) {
+        stopPlay();
+      } else {
+        startPlay();
+      }
+    }
+
+    function startPlay() {
+      isPlaying = true;
+      document.getElementById('replay-play').textContent = '⏸';
+      playInterval = setInterval(() => {
+        if (currentEventIndex >= filteredEvents.length - 1) {
+          stopPlay();
+          return;
+        }
+        nextEvent();
+      }, playSpeed);
+    }
+
+    function stopPlay() {
+      isPlaying = false;
+      document.getElementById('replay-play').textContent = '▶';
+      if (playInterval) { clearInterval(playInterval); playInterval = null; }
+    }
+
+    function cycleSpeed() {
+      const speeds = [500, 1000, 2000, 500];
+      const labels = ['2x', '1x', '0.5x', '2x'];
+      const idx = speeds.indexOf(playSpeed);
+      const next = (idx + 1) % speeds.length;
+      playSpeed = speeds[next];
+      document.getElementById('replay-speed').textContent = labels[next];
+      if (isPlaying) { stopPlay(); startPlay(); }
+    }
+
+    // ─── Slider Interaction ──────────────────────────────────
+    function initSlider() {
+      const slider = document.getElementById('replay-slider');
+      let dragging = false;
+
+      function seekTo(e) {
+        const rect = slider.getBoundingClientRect();
+        const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        const idx = Math.round(pct * (filteredEvents.length - 1));
+        selectEvent(idx);
+      }
+
+      slider.addEventListener('mousedown', (e) => { dragging = true; seekTo(e); });
+      document.addEventListener('mousemove', (e) => { if (dragging) seekTo(e); });
+      document.addEventListener('mouseup', () => { dragging = false; });
+    }
+
+    // ─── Session Tree Filter ─────────────────────────────────
+    function initSessionTree() {
+      const items = document.querySelectorAll('#session-tree .session-tree-item');
+      items.forEach(item => {
+        item.querySelector('.session-tree-header').addEventListener('click', () => {
+          const session = item.dataset.session;
+          if (activeSession === session) {
+            activeSession = null;
+            items.forEach(i => i.classList.remove('active'));
+            document.querySelector('.session-tree-item[data-session="build-agent"]').classList.add('active');
+          } else {
+            activeSession = session;
+            items.forEach(i => i.classList.remove('active'));
+            item.classList.add('active');
+          }
+          applyFilters();
+        });
+      });
+    }
+
+    // ─── Timeline View Modes ─────────────────────────────────
+    function initViewButtons() {
+      document.querySelectorAll('.timeline-view-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.timeline-view-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          currentView = btn.dataset.view;
+          applyFilters();
+        });
+      });
+    }
+
+    function applyFilters() {
+      const filterLabel = document.getElementById('timeline-filter-label');
+      if (activeSession) {
+        filteredEvents = EVENTS.filter(e => e.session === activeSession);
+        filterLabel.textContent = `Session: ${activeSession}`;
+      } else if (currentView === 'critical-path') {
+        filteredEvents = EVENTS.filter(e => e.kind === 'session' || e.kind === 'permission' || e.kind === 'error' || (e.kind === 'tool' && e.detail.status === 'success'));
+        filterLabel.textContent = 'Critical Path';
+      } else {
+        filteredEvents = [...EVENTS];
+        filterLabel.textContent = '';
+      }
+      currentEventIndex = 0;
+      renderTimeline();
+      updateReplayUI();
+    }
+
+    // ─── Tab Switching ───────────────────────────────────────
+    function initTabs() {
+      const bottomTabs = document.querySelector('.bottom-tabs');
+      const collapseBtn = document.getElementById('tab-collapse-btn');
+
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const wasActive = btn.classList.contains('active');
+          document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+          document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+          if (wasActive && bottomTabs.classList.contains('expanded')) {
+            bottomTabs.classList.remove('expanded');
+            collapseBtn.style.transform = 'translateY(-50%) rotate(0deg)';
+          } else {
+            btn.classList.add('active');
+            document.getElementById(btn.dataset.tab).classList.add('active');
+            bottomTabs.classList.add('expanded');
+            collapseBtn.style.transform = 'translateY(-50%) rotate(180deg)';
+          }
+        });
+      });
+
+      collapseBtn.addEventListener('click', () => {
+        bottomTabs.classList.remove('expanded');
+        collapseBtn.style.transform = 'translateY(-50%) rotate(0deg)';
+      });
+    }
+
+    // ─── Keyboard Shortcuts ──────────────────────────────────
+    function initKeyboard() {
+      document.addEventListener('keydown', (e) => {
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+        switch(e.key) {
+          case 'ArrowLeft': e.preventDefault(); prevEvent(); break;
+          case 'ArrowRight': e.preventDefault(); nextEvent(); break;
+          case ' ': e.preventDefault(); togglePlay(); break;
+          case 'e': case 'E':
+            const detailPanel = document.querySelector('.event-detail-panel');
+            if (detailPanel.classList.contains('hidden')) { if (currentEventIndex >= 0) showEventDetail(); }
+            else closeEventDetail();
+            break;
+          case 's': case 'S': cycleSpeed(); break;
+          case '1': case '2': case '3': case '4':
+            const sessionItems = document.querySelectorAll('#session-tree .session-tree-item');
+            const idx = parseInt(e.key) - 1;
+            if (sessionItems[idx]) sessionItems[idx].querySelector('.session-tree-header').click();
+            break;
+        }
+      });
+    }
+
+    // ─── File Table Sort ─────────────────────────────────────
+    function initFileSort() {
+      document.querySelectorAll('.files-table th[data-sort]').forEach(th => {
+        th.addEventListener('click', () => {
+          const key = th.dataset.sort;
+          const asc = th.classList.contains('sorted-asc');
+          document.querySelectorAll('.files-table th').forEach(h => { h.classList.remove('sorted', 'sorted-asc', 'sorted-desc'); h.querySelector('.sort-arrow').textContent = ''; });
+          th.classList.add('sorted', asc ? 'sorted-desc' : 'sorted-asc');
+          th.querySelector('.sort-arrow').textContent = asc ? '↓' : '↑';
+          FILES.sort((a, b) => {
+            let va = a[key], vb = b[key];
+            if (typeof va === 'number') return asc ? va - vb : vb - va;
+            return asc ? String(va).localeCompare(String(vb)) : String(vb).localeCompare(String(va));
+          });
+          renderFiles();
+        });
+      });
+    }
+
+    // ─── Init ────────────────────────────────────────────────
+    document.addEventListener('DOMContentLoaded', () => {
+      renderTimeline();
+      renderEventDetail();
+      renderFiles();
+      renderTodos();
+      renderPermissions();
+      renderMessages();
+      initSlider();
+      initSessionTree();
+      initViewButtons();
+      initTabs();
+      initKeyboard();
+      initFileSort();
+      updateReplayUI();
+
+      // Delegated click handler for timeline event cards
+      document.getElementById('timeline').addEventListener('click', (e) => {
+        const eventCard = e.target.closest('.timeline-event');
+        if (!eventCard) return;
+        const eventIndex = parseInt(eventCard.dataset.index);
+        if (!isNaN(eventIndex)) selectEvent(eventIndex);
+      });
+
+      // Event detail close button
+      document.getElementById('event-detail-close-btn').addEventListener('click', closeEventDetail);
+
+      document.getElementById('replay-prev').addEventListener('click', prevEvent);
+      document.getElementById('replay-next').addEventListener('click', nextEvent);
+      document.getElementById('replay-play').addEventListener('click', togglePlay);
+      document.getElementById('replay-speed').addEventListener('click', cycleSpeed);
+    });
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+{
+  "pid": 38672,
+  "version": "0.9.9",
+  "socketPath": "\\\\.\\pipe\\codegraph-8e486c56e5eada40",
+  "startedAt": 1781320427603
+}

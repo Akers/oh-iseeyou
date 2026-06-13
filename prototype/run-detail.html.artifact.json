@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "kind": "html",
+  "title": "run-detail.html",
+  "entry": "run-detail.html",
+  "renderer": "html",
+  "status": "complete",
+  "exports": [
+    "html",
+    "pdf",
+    "zip"
+  ],
+  "createdAt": "2026-06-12T06:56:27.814Z",
+  "updatedAt": "2026-06-12T06:56:27.814Z",
+  "metadata": {
+    "inferred": true,
+    "reconciled": true
+  }
+}
